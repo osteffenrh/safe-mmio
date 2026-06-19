@@ -22,6 +22,7 @@
 
 use safe_mmio::fields::{ReadPure, ReadWrite};
 use safe_mmio::{UniqueMmioPointer, field};
+use zerocopy::{FromBytes, FromZeros, IntoBytes};
 
 #[cfg(feature = "custom-mmio")]
 mod custom_ops {
@@ -80,7 +81,16 @@ struct DeviceRegs {
     data: ReadWrite<u64>,
 }
 
-fn main() {
+#[repr(C)]
+#[derive(FromBytes, IntoBytes)]
+struct Regs2 {
+    a: u32,
+    b: u32,
+    c: u32,
+}
+
+#[test]
+fn test_a() {
     let mut regs = DeviceRegs {
         status: ReadPure(0x0000_00FF),
         control: ReadWrite(0),
@@ -88,7 +98,6 @@ fn main() {
     };
 
     let mut ptr = UniqueMmioPointer::from(&mut regs);
-
     // Read a pure (side-effect-free) field via shared access.
     let status = field!(ptr, status).read();
     assert_eq!(status, 0xFF);
@@ -102,4 +111,24 @@ fn main() {
     field!(ptr, data).write(0x0123_4567_89AB_CDEF);
     let data = field!(ptr, data).read();
     assert_eq!(data, 0x0123_4567_89AB_CDEF);
+}
+
+// #[test]
+// fn test_read() {
+//     assert_eq!(8, std::mem::align_of::<DeviceRegs>());
+//     let mut regs = DeviceRegs {
+//         status: ReadPure(0x0000_00FF),
+//         control: ReadWrite(0),
+//         data: ReadWrite(0),
+//     };
+//     let mut ptr = UniqueMmioPointer::from(&mut regs);
+//     let _x = unsafe { ptr.read_unsafe() };
+// }
+#[test]
+fn test_unaligned_read() {
+    assert_eq!(4, std::mem::align_of::<Regs2>());
+    let mut regs = [Regs2 { a: 42, b: 23, c: 0 }, Regs2 { a: 1, b: 2, c: 3 }];
+    assert_eq!(4, std::mem::align_of_val(&regs[1]));
+    let mut ptr = UniqueMmioPointer::from(&mut regs[1]);
+    let _x = unsafe { ptr.read_unsafe() };
 }
